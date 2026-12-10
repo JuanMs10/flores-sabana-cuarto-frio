@@ -37,13 +37,29 @@ services:
     <<: *odoo
     ports:
       - "${ODOO_PORT:-8090}:8069"
-    # Cuando exista el módulo: añadir "-i <modulo>" (o "-u <modulo>" para actualizarlo).
-    command: ["odoo", "-d", "flores", "-i", "base"]
+    command: ["odoo", "-d", "flores", "-i", "flores_cuarto_frio"]
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://localhost:8069/web/health || exit 1"]
       interval: 5s
       timeout: 5s
       retries: 60
+
+  # Pruebas del servidor sobre una base efímera; ver scripts/run_all_tests.sh
+  odoo-tests:
+    <<: *odoo
+    profiles: ["tests"]
+    command:
+      - odoo
+      - -d
+      - flores_test
+      - --db-filter=^flores_test$$
+      - -i
+      - flores_cuarto_frio
+      - --test-enable
+      - --test-tags=/flores_cuarto_frio
+      - --stop-after-init
+      - --http-port=8070
+      - --log-level=test
 
 volumes:
   db-data:

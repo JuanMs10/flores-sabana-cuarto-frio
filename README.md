@@ -21,4 +21,5 @@ docker compose up -d --wait
 
 ## Probar
 
-_Pendiente._
+```bash
+./scripts/run_all_tests.sh
