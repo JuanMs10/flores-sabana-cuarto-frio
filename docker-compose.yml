@@ -61,6 +61,33 @@ services:
       - --http-port=8070
       - --log-level=test
 
+  # Instancia aparte para las pruebas e2e: su base flores_e2e se recrea en cada corrida.
+  odoo-e2e:
+    <<: *odoo
+    profiles: ["tests"]
+    command: ["odoo", "-d", "flores_e2e", "-i", "flores_cuarto_frio", "--db-filter=^flores_e2e$$", "--log-level=warn"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8069/web/health || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+
+  # Pruebas del cliente en Chromium (Chrome/Edge) y Firefox a 1280 × 800, con axe-core.
+  e2e:
+    image: mcr.microsoft.com/playwright:v1.49.1-noble
+    profiles: ["tests"]
+    depends_on:
+      odoo-e2e:
+        condition: service_healthy
+    working_dir: /repo/e2e
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    environment:
+      BASE_URL: http://odoo-e2e:8069
+      HOME: /tmp
+    volumes:
+      - ./:/repo
+    command: ["sh", "-c", "npm ci --no-audit --no-fund && npx playwright test"]
+
 volumes:
   db-data:
   odoo-data:
