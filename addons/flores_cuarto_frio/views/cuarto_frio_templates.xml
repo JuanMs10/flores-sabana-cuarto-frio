@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="cuarto_frio_page" name="Cuarto Frío — Registro de Cajas">
+        <t t-raw="'&lt;!DOCTYPE html&gt;'"/>
+        <html lang="es">
+            <head>
+                <meta charset="utf-8"/>
+                <meta name="viewport" content="width=device-width, initial-scale=1"/>
+                <title>Flores de la Sabana — Cuarto Frío</title>
+                <link rel="stylesheet" href="/flores_cuarto_frio/static/src/css/cuarto_frio.css"/>
+            </head>
+            <body>
+                <a class="skip-link" href="#contenido-principal">Saltar al contenido principal</a>
+
+                <header class="topbar">
+                    <div class="topbar-brand">
+                        <h1>Cuarto Frío — Registro de Cajas</h1>
+                    </div>
+                    <div class="topbar-session">
+                        <label for="select-sesion">Sesión simulada:</label>
+                        <select id="select-sesion" class="input-lg">
+                            <option value="tok-cf-01">Operario CF-01 (Carlos)</option>
+                            <option value="tok-cf-02">Operario CF-02 (María)</option>
+                            <option value="tok-cf-03">Operario CF-03 (Luis)</option>
+                            <option value="tok-cf-04">Operario CF-04 (Ana)</option>
+                            <option value="tok-comercial">Comercial (Elena — Solo lectura)</option>
+                        </select>
+                        <button type="button" id="btn-cerrar-turno" class="btn-secondary">
+                            Cerrar turno
+                        </button>
+                    </div>
+                </header>
+
+                <main id="contenido-principal" class="layout-grid" t-att-data-guias="guias_json">
+                    <section class="panel" aria-labelledby="titulo-guia">
+                        <h2 id="titulo-guia">Guía aérea</h2>
+                        <div class="field-group">
+                            <label for="select-guia">Seleccionar guía:</label>
+                            <select id="select-guia" class="input-lg"/>
+                        </div>
+
+                        <div id="alerta-global" class="banner" role="alert" aria-live="assertive" hidden="hidden"/>
+
+                        <div id="resumen-guia" aria-live="polite">
+                            <div class="meta-row">
+                                <span id="badge-estado" class="badge">--</span>
+                                <span id="meta-vuelo">Vuelo: --</span>
+                                <span id="meta-marcacion">Marcación: --</span>
+                                <span id="meta-corte">Corte: --</span>
+                            </div>
+
+                            <div class="kpi-grid">
+                                <div class="kpi-card">
+                                    <span class="kpi-label">Cajas</span>
+                                    <strong id="kpi-cajas" class="kpi-value">--</strong>
+                                </div>
+                                <div class="kpi-card">
+                                    <span class="kpi-label">Fulls</span>
+                                    <strong id="kpi-fulls" class="kpi-value">--</strong>
+                                </div>
+                                <div class="kpi-card">
+                                    <span class="kpi-label">Peso cobrable (kg)</span>
+                                    <strong id="kpi-cobrable" class="kpi-value">--</strong>
+                                </div>
+                                <div class="kpi-card kpi-highlight">
+                                    <span class="kpi-label">Disponible (kg)</span>
+                                    <strong id="kpi-disponible" class="kpi-value">--</strong>
+                                </div>
+                            </div>
+
+                            <div id="panel-comercial" class="comercial-box" hidden="hidden">
+                                <h3>Información comercial</h3>
+                                <p>Cliente: <strong id="com-cliente">--</strong></p>
+                                <p>Tarifa: <strong id="com-tarifa">--</strong> USD/kg</p>
+                                <p>Flete estimado: <strong id="com-flete">--</strong> USD</p>
+                            </div>
+
+                            <h3>Últimas cajas registradas</h3>
+                            <div class="table-wrap" tabindex="0" role="region"
+                                 aria-label="Últimas cajas registradas, desplazable">
+                                <table>
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Etiqueta</th>
+                                            <th scope="col">Tipo</th>
+                                            <th scope="col">Producto</th>
+                                            <th scope="col">Bruto (kg)</th>
+                                            <th scope="col">Tableta</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="tbody-ultimas"/>
+                                </table>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section id="seccion-formulario" class="panel" aria-labelledby="titulo-form">
+                        <h2 id="titulo-form">Registrar caja</h2>
+
+                        <form id="form-caja" novalidate="novalidate">
+                            <div class="field-group">
+                                <label for="input-etiqueta">Etiqueta (ET-MMDD-NNNNN)</label>
+                                <input id="input-etiqueta" name="etiqueta" type="text"
+                                       class="input-lg" autocomplete="off"
+                                       placeholder="ET-1123-00512"
+                                       aria-describedby="err-etiqueta"/>
+                                <p id="err-etiqueta" class="field-error" role="alert"/>
+                            </div>
+
+                            <fieldset class="field-group">
+                                <legend>Tipo de caja</legend>
+                                <div class="btn-radio-group" role="radiogroup" aria-describedby="err-tipo">
+                                    <label class="radio-tile">
+                                        <input type="radio" name="tipo" value="QB"/>
+                                        <span>QB (0.25 full · 6.25 kg vol)</span>
+                                    </label>
+                                    <label class="radio-tile">
+                                        <input type="radio" name="tipo" value="HB" checked="checked"/>
+                                        <span>HB (0.5 full · 12.5 kg vol)</span>
+                                    </label>
+                                    <label class="radio-tile">
+                                        <input type="radio" name="tipo" value="FB"/>
+                                        <span>FB (1.0 full · 25 kg vol)</span>
+                                    </label>
+                                </div>
+                                <p id="err-tipo" class="field-error" role="alert"/>
+                            </fieldset>
+
+                            <div class="field-group">
+                                <label for="select-producto">Producto</label>
+                                <select id="select-producto" name="producto" class="input-lg"
+                                        aria-describedby="err-producto">
+                                    <option value="ROSA">ROSA</option>
+                                    <option value="CLAVEL">CLAVEL</option>
+                                    <option value="HORTENSIA">HORTENSIA</option>
+                                    <option value="ALSTROEMERIA">ALSTROEMERIA</option>
+                                </select>
+                                <p id="err-producto" class="field-error" role="alert"/>
+                            </div>
+
+                            <div class="two-col">
+                                <div class="field-group">
+                                    <label for="input-tallos">Tallos (1 a 600)</label>
+                                    <input id="input-tallos" name="tallos" type="number"
+                                           inputmode="numeric" min="1" max="600" step="1"
+                                           class="input-lg" aria-describedby="err-tallos"/>
+                                    <p id="err-tallos" class="field-error" role="alert"/>
+                                </div>
+
+                                <div class="field-group">
+                                    <label for="input-peso">Peso bruto (kg, 1 decimal)</label>
+                                    <input id="input-peso" name="peso_bruto_kg" type="number"
+                                           inputmode="decimal" min="0.1" max="40" step="0.1"
+                                           class="input-lg" aria-describedby="err-peso_bruto_kg"/>
+                                    <p id="err-peso_bruto_kg" class="field-error" role="alert"/>
+                                </div>
+                            </div>
+
+                            <div id="precheck-cupo" class="precheck-box" aria-live="polite">
+                                Ingrese el peso bruto para verificar si la caja cabe en la guía.
+                            </div>
+
+                            <div id="estado-red" class="banner banner-warn" role="alert" hidden="hidden"/>
+
+                            <button type="submit" id="btn-registrar" class="btn-primary">
+                                Registrar caja
+                            </button>
+                        </form>
+                    </section>
+                </main>
+
+                <script src="/flores_cuarto_frio/static/src/js/cuarto_frio.js"/>
+            </body>
+        </html>
+    </template>
+</odoo>

@@ -7,6 +7,7 @@
     "depends": ["base", "web"],
     "data": [
         "security/ir.model.access.csv",
+        "views/cuarto_frio_templates.xml",
     ],
     "post_init_hook": "post_init_hook",
     "installable": True,
