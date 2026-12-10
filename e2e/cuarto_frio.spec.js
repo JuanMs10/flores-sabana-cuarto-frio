@@ -64,6 +64,7 @@ test("Corte de Wi-Fi conserva el formulario y el reintento no duplica la caja", 
     await context.setOffline(false);
     await page.click("#btn-registrar");
 
+    await expect(page.locator("#alerta-global")).toBeVisible();
     await expect(page.locator("#alerta-global")).toContainText(`Caja ${etiqueta} registrada`);
     await expect(page.locator("#kpi-cajas")).toHaveText(String(cajasAntes + 1));
 });

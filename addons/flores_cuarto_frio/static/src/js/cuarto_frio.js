@@ -291,8 +291,9 @@
             dom.etiqueta.value = "";
             dom.tallos.value = "";
             dom.peso.value = "";
-            showBanner(dom.alertaGlobal, `Caja ${body.etiqueta} registrada correctamente.`, "ok");
+            // loadGuia() oculta la alerta al empezar: el mensaje de éxito se muestra después.
             await loadGuia(numero);
+            showBanner(dom.alertaGlobal, `Caja ${body.etiqueta} registrada correctamente.`, "ok");
             dom.etiqueta.focus();
             return;
         }
