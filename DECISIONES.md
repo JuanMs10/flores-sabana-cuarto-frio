@@ -13,6 +13,7 @@ Inicio: 14:40 · Fin de la Parte 1: 15:20 · Fin: <hora>
 | S-07 | El cuerpo se valida antes de buscar la guía: un cuerpo inválido para una guía inexistente responde 400. | Evita una consulta a la base con datos que igual se rechazan. | Invertir el orden en `post_caja`. |
 | S-08 | `disponible_kg` = cupo − peso cobrable actual, con mínimo 0. | Es lo que el operario necesita ver antes de registrar. | — |
 | S-09 | Las cajas iniciales de 4.1 tienen 200 tallos y etiquetas sintéticas `ET-1122-*`. | El enunciado no da esos datos y no afectan al peso. | Cargar los datos reales en `hooks.py`. |
+| S-10 | El selector «Sesión simulada» de la pantalla ofrece todos los tokens, incluido el de COMERCIAL. | Es la forma más simple de simular varias personas y roles en una sola pantalla. | En producción cada persona inicia sesión con su identidad (D-09); el selector desaparece y un operario no puede obtener el rol COMERCIAL. |
 
 ## Decisiones
 
@@ -189,6 +190,74 @@ Inicio: 14:40 · Fin de la Parte 1: 15:20 · Fin: <hora>
 - **Qué cubren:** las 8 cajas y el borde de 375,0; el corte exacto y un segundo antes; los bordes de peso (0; 0,1; 40; 40,1; 17,25), de tallos (0; 1; 600; 601) y de etiqueta; los códigos 401, 403 y 404; el aislamiento de la información comercial; la idempotencia; `ETIQUETA_DUPLICADA`; la inmutabilidad.
 - **Qué no cubren aún:** la concurrencia automatizada (solo medida a mano, ver D-04) y el p95 con 950 cajas.
 - **Dónde se ve:** `tests/test_api_v1.py`, `scripts/run_all_tests.sh`, servicio `odoo-tests` en `docker-compose.yml`.
+
+### D-16 JavaScript sin framework en una página QWeb independiente, en vez de OWL en el backend de Odoo
+- **Tema:** stack / diseño
+- **Contexto:** la pantalla del cuarto frío debe operar a 1280 × 800 en Chrome con guantes térmicos, funcionar en Edge y Firefox para Comercial y cumplir WCAG 2.2 AA verificado automáticamente, consumiendo únicamente los 2 endpoints REST con `Authorization: Bearer`.
+- **Alternativas consideradas:**
+  1. Componente OWL dentro del cliente web del backend de Odoo: aprovecha el framework nativo de Odoo 18, pero arrastra toda la interfaz del backend (menús, assets y estilos que no controlo para auditar con WCAG), depende de la cookie de sesión de Odoo en lugar de `Bearer` y carga mucho más en las tabletas.
+  2. Plantilla QWeb independiente servida en `/cuarto-frio`, con JavaScript sin framework (una IIFE) y CSS propio.
+- **Decisión:** plantilla QWeb independiente con JavaScript sin framework.
+- **Por qué:** da control total sobre el DOM, el foco y los atributos ARIA para llegar a cero violaciones en `axe-core`, carga rápido tras un corte de Wi-Fi y no requiere paso de build. Tampoco hace falta un tercer endpoint para listar guías: el número, el vuelo y la marcación de cada guía se inyectan en el HTML inicial, sin datos comerciales.
+- **Consecuencias y trade-offs:** se pierden la reactividad declarativa y la reutilización de componentes de OWL; es un costo controlado porque se trata de una sola pantalla con estado acotado. El listado inicial se sirve sin token (`auth='none'`); expone solo datos no sensibles.
+- **Dónde se ve:** `controllers/web_ui.py`, `views/cuarto_frio_templates.xml`, `static/src/js/cuarto_frio.js`, `static/src/css/cuarto_frio.css`.
+
+### D-17 Datos retenidos en memoria con reintento manual, en vez de persistirlos en `localStorage`
+- **Tema:** operación / seguridad
+- **Contexto:** las paredes metálicas provocan cortes de Wi-Fi de hasta 20 s. Si falla la red al registrar, el operario no debe volver a digitar la caja ni registrarla dos veces; al mismo tiempo, las tabletas son compartidas por tres turnos.
+- **Alternativas consideradas:**
+  1. Cola sin conexión en `localStorage` o `IndexedDB` con reintento automático en segundo plano: sobrevive a recargas de la pestaña, pero deja información operativa guardada en tabletas compartidas y complica la sincronización si la guía se cierra o se llena mientras el dispositivo estuvo sin red.
+  2. Mantener los valores en los campos del formulario (en memoria) cuando falla el `fetch`, cambiar el botón a «Reintentar envío» y dejar que la idempotencia por `etiqueta` del servidor (D-05) evite los duplicados.
+- **Decisión:** retener los datos en memoria, con reintento manual explícito.
+- **Por qué:** no deja rastros en el almacenamiento del navegador de una tableta compartida y elimina los reintentos automáticos a ciegas que amplificaron el incidente de mayo en la v1.
+- **Consecuencias y trade-offs:** si la tableta se recarga o se cierra el navegador mientras una caja espera reenvío, los datos digitados se pierden y el operario debe ingresarlos de nuevo. Se acepta esta deuda frente al riesgo de dejar estado residual entre turnos.
+- **Dónde se ve:** `static/src/js/cuarto_frio.js` (`submitBoxToApi`, `handleFormSubmit`); prueba e2e «Corte de Wi-Fi conserva el formulario…».
+
+### D-18 El precálculo del cupo en el cliente es solo un aviso
+- **Tema:** arquitectura / concurrencia
+- **Contexto:** la pantalla debe indicar antes de registrar si la caja cabe en la guía, pero hasta 6 tabletas registran a la vez sobre la misma guía.
+- **Alternativas consideradas:**
+  1. Deshabilitar el botón «Registrar caja» cuando el precálculo supera el cupo: ahorra respuestas `409`, pero puede bloquear al operario con un resumen local desactualizado (por ejemplo, si Comercial retira una caja y libera cupo).
+  2. Calcular en tiempo real el peso cobrable proyectado (en centésimas de kilo, para coincidir con el `Decimal` del servidor) y mostrarlo como aviso en una región `aria-live`, dejando al servidor como única autoridad bajo el bloqueo `FOR UPDATE` (D-04).
+- **Decisión:** el precálculo es solo informativo; el servidor decide.
+- **Por qué:** con 6 tabletas concurrentes, el cliente nunca puede garantizar que su resumen esté al día; solo la transacción serializada en PostgreSQL garantiza que no se exceda el cupo. Si el servidor responde `409`, devuelve el `resumen` real y la pantalla se actualiza de inmediato.
+- **Consecuencias y trade-offs:** se puede enviar una caja que el aviso ya marcó como excedida; el servidor responde con un `409` controlado que actualiza el estado en la pantalla del operario.
+- **Dónde se ve:** `static/src/js/cuarto_frio.js` (`calcProjectedChargeable`, `updatePrecheck`, `handleApiPostResponse`).
+
+### D-19 Tiempo de espera de 10 segundos en el cliente HTTP
+- **Tema:** rendimiento / operación
+- **Contexto:** el servidor tiene como objetivo un p95 ≤ 300 ms en `POST` y ≤ 200 ms en `GET`, pero el cuarto frío sufre cortes de Wi-Fi de hasta 20 s. En la v1, una espera de 8 s combinada con reintentos automáticos registró 4 veces la misma caja cuando el servidor tardó más de 8 s.
+- **Alternativas consideradas:**
+  1. Subir la espera a 30 s, como propuso desarrollo durante el incidente: congela la pantalla medio minuto ante un corte real de Wi-Fi y frena la operación del cuarto frío.
+  2. `AbortController` con 10 s de espera y sin reintentos automáticos en segundo plano, devolviendo el control al operario con el formulario intacto.
+- **Decisión:** espera de 10 segundos (`REQUEST_TIMEOUT_MS = 10000`).
+- **Por qué:** es más de 30 veces el p95 esperado del servidor, lo que evita falsas alarmas con latencia normal, y aun así falla rápido ante una caída real de Wi-Fi para que el operario sepa que debe reintentar. Si el servidor alcanzó a guardar la caja antes del corte, el reintento manual recibe un `201` idempotente sin duplicar.
+- **Consecuencias y trade-offs:** durante un corte de 20 s el operario verá el aviso a los 10 s y deberá presionar «Reintentar envío» cuando vuelva la señal. Con la contención medida en D-04 (picos de unos 11 s) la espera puede vencerse aunque haya red; el reintento sigue siendo seguro por la idempotencia, pero confirma que hay que corregir D-04.
+- **Dónde se ve:** `static/src/js/cuarto_frio.js` (`REQUEST_TIMEOUT_MS`, `fetchWithTimeout`).
+
+### D-20 Botón «Cerrar turno» para tabletas compartidas
+- **Tema:** seguridad / operación
+- **Contexto:** las tabletas rotan entre tres turnos de operarios temporales, y la información comercial (`cliente`, `tarifa`, `flete`) o el estado de una sesión previa no deben quedar disponibles en el dispositivo.
+- **Alternativas consideradas:**
+  1. Confiar en que el operario cierre la pestaña o cambie el selector de sesión: propenso a olvidos en un ambiente a 2 °C con cambios rápidos de turno.
+  2. Mantener el token solo en memoria de JavaScript, enviar `Cache-Control: no-store` en la API y en el HTML, y agregar un botón «Cerrar turno» que limpie el resumen en memoria, el formulario, la tabla y los campos comerciales.
+- **Decisión:** incluir el botón «Cerrar turno» con limpieza explícita de la memoria y del DOM.
+- **Por qué:** da una acción clara y táctil para el relevo de turno y garantiza que no queden datos comerciales ni borradores visibles en la tableta.
+- **Consecuencias y trade-offs:** el botón no restablece el selector de sesión: el token elegido sigue activo hasta que se cambie o se recargue la página. Tampoco hay cierre automático por inactividad ni revocación de sesión en un proveedor de identidad real; en producción se integraría con el cierre de sesión OIDC y un tiempo máximo de inactividad.
+- **Dónde se ve:** `views/cuarto_frio_templates.xml` (`#btn-cerrar-turno`), `static/src/js/cuarto_frio.js` (`handleCerrarTurno`).
+
+### D-21 Pruebas del cliente con Playwright y axe-core en contenedor, con guías propias
+- **Tema:** pruebas
+- **Contexto:** las pruebas del cliente deben correr con el mismo comando que las del servidor, en Chrome y en los navegadores de Comercial, y no pueden depender de la fecha: las guías de 4.1 salen el 23 de noviembre de 2026 y desde entonces están cerradas.
+- **Alternativas consideradas:**
+  1. Correr Playwright desde el equipo (`npm install` local) contra la base `flores`: exige Node instalado, modifica la base de trabajo y falla en cuanto pasa la fecha de corte.
+  2. Pruebas unitarias del JS en jsdom: rápidas, pero no prueban un navegador real ni el contraste real con axe.
+  3. Un contenedor oficial de Playwright contra una instancia aparte (`odoo-e2e`, base `flores_e2e`) que se recrea en cada corrida, con dos guías de salida = mañana: una réplica de 912-40017356 que solo se lee y otra vacía para registrar.
+- **Decisión:** la alternativa 3, en Chromium (Chrome y Edge) y Firefox, a 1280 × 800 y con un solo worker.
+- **Por qué:** se ejecuta solo con Docker, no toca la base de trabajo y es determinista. Separar la guía de lectura de la de registro evita que la caja que agrega una prueba cambie el disponible que espera otra.
+- **Qué cubren:** cero violaciones de axe (WCAG 2.0, 2.1 y 2.2 A/AA), validación por campo en el cliente, precálculo «Cabe en la guía», corte de Wi-Fi sin duplicar la caja, y aislamiento de la información comercial por rol.
+- **Qué no cubren:** la lógica del cliente de forma aislada (no hay pruebas unitarias del JS) y una fuente común de reglas compartida con el servidor; la coherencia se verifica comparando con los mismos bordes de D-15.
+- **Dónde se ve:** `e2e/`, `scripts/seed_e2e.py`, servicios `odoo-e2e` y `e2e` en `docker-compose.yml`, `scripts/run_all_tests.sh`.
 
 ## Lo que dejé fuera y por qué
 - Prueba automatizada de concurrencia y medición de p95 con 950 cajas: se priorizaron las reglas de negocio y el contrato.

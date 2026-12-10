@@ -15,11 +15,22 @@ cp .env.example .env
 docker compose up -d --wait
 ```
 
+- Pantalla del cuarto frío: <http://localhost:8090/cuarto-frio> (pensada para 1280 × 800).
 - Odoo: <http://localhost:8090> (base `flores`, usuario `admin` / `admin`).
 - Registros: `docker compose logs -f odoo`.
 - Volver a empezar: `docker compose down -v && docker compose up -d --wait`.
+
+Las guías de ejemplo salen el 23 de noviembre de 2026; después de su corte aparecen como CERRADAS.
 
 ## Probar
 
 ```bash
 ./scripts/run_all_tests.sh
+```
+
+| Paso | Qué verifica | Dónde |
+|---|---|---|
+| 1. Servidor | 8 cajas de ejemplo en orden, bordes, 401/403/404/400/409, idempotencia, roles, inmutabilidad | `addons/flores_cuarto_frio/tests/` (base efímera `flores_test`) |
+| 2. Cliente | Chromium (Chrome/Edge) y Firefox a 1280 × 800: axe-core WCAG 2.2 AA, validación por campo, precálculo de cupo, corte de Wi-Fi sin duplicar, aislamiento comercial | `e2e/` (Playwright, base efímera `flores_e2e` con guías de `scripts/seed_e2e.py`) |
+
+Informe HTML de Playwright en `e2e/reporte/`.
