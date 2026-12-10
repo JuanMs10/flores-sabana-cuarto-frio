@@ -3,6 +3,13 @@
 Corte vertical en **Odoo 18 + PostgreSQL 15** para registrar cajas del cuarto frío de Funza en una
 guía aérea sin exceder su cupo.
 
+| Documento | Contenido |
+|---|---|
+| [DECISIONES.md](DECISIONES.md) | Supuestos, decisiones con sus alternativas, qué se probó y qué no |
+| [INCIDENTE.md](INCIDENTE.md) | Análisis de la guía 912-40011873 (6 de mayo de 2026): hipótesis, evidencia y causa raíz |
+| [RIESGOS.md](RIESGOS.md) | Riesgos técnicos con probabilidad, impacto y mitigación |
+| [GUIA-EXTENSION.md](GUIA-EXTENSION.md) | Paso a paso para agregar el retiro de cajas por calidad (Comercial) |
+
 ## Requisitos
 
 Solo **Docker** con **Compose v2**. Puertos por defecto: Odoo `8090`, PostgreSQL `127.0.0.1:5440`

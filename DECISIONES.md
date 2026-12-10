@@ -259,11 +259,38 @@ Inicio: 14:40 · Fin de la Parte 1: 15:20 · Fin: <hora>
 - **Qué no cubren:** la lógica del cliente de forma aislada (no hay pruebas unitarias del JS) y una fuente común de reglas compartida con el servidor; la coherencia se verifica comparando con los mismos bordes de D-15.
 - **Dónde se ve:** `e2e/`, `scripts/seed_e2e.py`, servicios `odoo-e2e` y `e2e` en `docker-compose.yml`, `scripts/run_all_tests.sh`.
 
+### D-22 La causa raíz del incidente de mayo se ubica en el servidor
+- **Tema:** proceso / arquitectura
+- **Contexto:** el incidente cruza cliente y servidor. Cada área culpaba a otra: operarios, Wi-Fi, báscula; y desarrollo proponía subir la espera de las tabletas a 30 s.
+- **Alternativas consideradas:**
+  1. Ubicarla en el cliente (reintentos automáticos del 2.3.0): es el desencadenante visible, pero corregir solo el cliente deja abiertos los duplicados por cualquier otro camino (doble toque, recarga, corte real de red).
+  2. Ubicarla en el servidor (sin idempotencia y con un recálculo O(n) dentro del bloqueo), con el cliente como desencadenante.
+- **Decisión:** la causa raíz es el servidor; el cliente 2.3.0 es el desencadenante.
+- **Por qué:** reintentar es un comportamiento normal de cualquier cliente en una red inestable, y un servidor que factura por registro debe tolerarlo. Evidencia: `errores_5xx=0`, cada intento tiene su `201`, la etiqueta `ET-0506-04102` aparece en `cajas_guia` 611 a 614, y la misma tableta registró en 95 ms en una guía de 58 cajas.
+- **Consecuencias y trade-offs:** las correcciones principales del corte están en el servidor (D-03, D-05); el cliente se ajusta como defensa adicional (D-17, D-19).
+- **Dónde se ve:** `INCIDENTE.md`.
+
+### D-23 El retiro por calidad se modela como un evento inmutable
+- **Tema:** datos / diseño
+- **Contexto:** Comercial debe poder retirar, con un motivo, una caja de una guía abierta, pero las cajas no se modifican ni se eliminan.
+- **Alternativas consideradas:**
+  1. Un campo `retirada` en `flores.caja`: simple, pero exige modificar la caja y romper D-10.
+  2. `DELETE /cajas/{etiqueta}`: borra la evidencia; además, `DELETE` con cuerpo (el motivo) da problemas con algunos proxies.
+  3. Un modelo nuevo `flores.caja.retiro`, inmutable y con `UNIQUE(caja_id)`, creado bajo el mismo bloqueo de la guía y restando los totales en O(1).
+- **Decisión:** la alternativa 3, con `POST /api/v1/guias/{numero}/cajas/{etiqueta}/retiro`.
+- **Por qué:** conserva la trazabilidad completa (quién, cuándo, por qué), reutiliza el patrón de bloqueo y totales que ya está probado, y no toca la tabla de cajas.
+- **Consecuencias y trade-offs:** la etiqueta de una caja retirada queda ocupada para siempre; la búsqueda de últimas cajas suma un filtro por retiros. Comprobé la guía aplicando sus fragmentos sin cambios en una copia del repositorio: pasaron 8 pruebas del servidor y 10 e2e.
+- **Dónde se ve:** `GUIA-EXTENSION.md`.
+
 ## Lo que dejé fuera y por qué
 - Prueba automatizada de concurrencia y medición de p95 con 950 cajas: se priorizaron las reglas de negocio y el contrato.
 - `groups=` en los campos comerciales: requiere usuarios reales de Odoo (D-09, D-11).
+- Implementar el retiro de cajas: el enunciado pide una guía para que otro desarrollador lo agregue, no la funcionalidad (D-23).
+- Filtrar el selector de guías para mostrar solo las abiertas, y la cabecera `Content-Security-Policy`: se priorizó que las pruebas e2e fueran deterministas.
 
 ## Si tuviera más tiempo
-- Hacer el registro en un cursor `READ COMMITTED` para eliminar los reintentos por serialización (D-04).
+- Hacer el registro en un cursor `READ COMMITTED` para eliminar los reintentos por serialización (D-04, R-01).
+- Script de rendimiento con 950 cajas y 6 hilos que mida el p95 de POST y GET dentro de `run_all_tests.sh` (R-02).
+- Filtrar en `/cuarto-frio` las guías cerradas y enviar `Content-Security-Policy: default-src 'self'`.
 - Pasar la hora como parámetro del orquestador en lugar de usar `patch` en `hooks.py` (D-14).
 - Quitar el permiso de escritura de `flores.guia` a los usuarios internos (D-10).
