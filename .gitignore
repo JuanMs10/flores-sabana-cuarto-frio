@@ -1,0 +1,9 @@
+.env
+__pycache__/
+*.pyc
+node_modules/
+e2e/reporte/
+e2e/resultados/
+e2e/test-results/
+.vscode/
+.idea/
