@@ -1,5 +1,5 @@
 # Registro de decisiones — DS-FS-20261120-ycki
-Inicio: 14:40 · Fin de la Parte 1: 15:20 · Fin: <hora>
+Inicio: 14:40 · Fin de la Parte 1: 15:20 · Parte 2: 15:50 · Fin: 16:26
 
 ## Supuestos
 | # | Supuesto | Por qué lo asumí | Qué cambiaría si es falso |
